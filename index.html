@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Abiturrechner Hamburg</title>
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Abi">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:light}
@@ -516,6 +524,9 @@ const Logik = (() => {
   };
 
   fuellen(); aktualisieren(); vorlagenZeigen();
+
+  /* Offline-Start als Web-App; beim Öffnen als Datei nicht nötig */
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>
