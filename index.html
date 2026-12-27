@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abiturrechner Hamburg</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light}
+html{scroll-padding-top:90px}
+body{margin:0;background:#fff;color:#000;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+header,main{max-width:640px;margin:0 auto;padding:0 16px}
+.kopf{position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid #000}
+header{display:grid;grid-template-columns:1fr auto auto;gap:12px;white-space:nowrap;padding-top:10px;padding-bottom:10px;align-items:end}
+header b{display:block;font-size:24px;line-height:30px;font-weight:600}
+header b.lang{font-size:16px}
+header span,.klein{font-size:13px}
+section{padding:24px 0;border-bottom:1px solid #000}
+section:last-child{border:0}
+h2{font-size:18px;margin:0 0 12px;font-weight:600}
+h3{font-size:16px;margin:0;font-weight:600}
+input,select,button{font:inherit;color:#000;background:#fff;border:1px solid #000;border-radius:0;min-height:44px}
+input[type=text]{padding:0 8px}
+input.p{width:52px;text-align:center;padding:0}
+select{padding:0 6px;width:100%;min-width:0}
+button{padding:0 12px;cursor:pointer}
+:focus-visible{outline:2px solid #000;outline-offset:2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;border:0;padding:0;margin:0;display:block;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:#000}
+input[type=range]::-moz-range-track{height:2px;background:#000}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-11px;background:#000;border:0;border-radius:50%}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;background:#000;border:0;border-radius:50%}
+.zeile{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.zeile>select{width:55%}
+.wahl .zeile{margin-bottom:8px}
+.fach{padding:14px 0;border-top:1px solid #ccc}
+.fach .zeile{align-items:baseline}
+.sems{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.sem{padding:4px 0;line-height:1.25;text-align:center}
+.sem small{display:block;font-size:13px}
+.sem b{font-size:18px;font-weight:600}
+.sem.aus{color:#767676;border-color:#bbb}
+.sem[aria-expanded=true]{outline:2px solid #000;outline-offset:-1px}
+.geschaetzt{font-style:italic}
+.panel{border:1px solid #000;padding:12px;margin-top:8px;display:grid;gap:12px}
+.noten{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pruef{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px 44px;gap:8px;align-items:center;margin-top:8px}
+.pruef output{text-align:right}
+.vorlage{padding:12px 0;border-top:1px solid #ccc}
+.vorlage .name{overflow-wrap:anywhere;font-weight:600}
+.knoepfe{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+#vname{flex:1;min-width:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="kopf"><header>
+<div><span>Abiturnote</span><b id="note"></b></div>
+<div><span>Gesamtpunkte</span><b id="gesamt"></b></div>
+<div><span>Punkteschnitt</span><b id="schnitt"></b></div>
+</header></div>
+<main>
+<section>
+<div class="zeile"><h2><label for="wunsch">Wunschnote</label></h2><b id="wunschwert"></b></div>
+<input type="range" id="wunsch" min="6" max="40" step="1">
+<div id="wunschzeile"></div>
+</section>
+<section>
+<h2>Fächer</h2>
+<div class="wahl">
+<div class="zeile"><label for="profil">Profilfach doppelt</label><select id="profil"><option value="pgw">PGW</option><option value="geo">Geographie</option></select></div>
+<div class="zeile"><label for="kern">Kernfach doppelt</label><select id="kern"></select></div>
+<div class="zeile"><label for="annahme">Annahme ohne Noten</label><input class="p" type="text" inputmode="numeric" autocomplete="off" id="annahme"></div>
+</div>
+<div id="faecher"></div>
+</section>
+<section>
+<h2>Abiturprüfungen</h2>
+<div id="pruefungen"></div>
+</section>
+<section>
+<h2>Vorlagen</h2>
+<form id="vform" class="zeile"><input type="text" id="vname" maxlength="60" autocomplete="off" aria-label="Name der Vorlage" placeholder="Name"><button>Speichern</button></form>
+<div id="vfrage"></div>
+<div id="vorlagen"></div>
+</section>
+</main>
+
+<script id="logik">
+/* Reine Berechnung, ohne Zugriff auf die Oberfläche */
+const Logik = (() => {
+  const EPS = 1e-9;
+  const FAECHER = [
+    {id: 'pgw', name: 'PGW', art: 'profil', ea: true},
+    {id: 'geo', name: 'Geographie', art: 'profil', ea: true},
+    {id: 'ma', name: 'Mathematik', art: 'kern', ea: true, pflicht: true},
+    {id: 'en', name: 'Englisch', art: 'kern', ea: true, pflicht: true},
+    {id: 'de', name: 'Deutsch', art: 'kern', ea: false, pflicht: true},
+    {id: 'ph', name: 'Physik', ea: false, pflicht: true},
+    {id: 'th', name: 'Theater', ea: false, pflicht: true},
+    {id: 'ge', name: 'Geschichte', ea: false},
+    {id: 'pl', name: 'Philosophie', ea: false},
+    {id: 'se', name: 'Seminar', ea: false, seminar: true},
+    {id: 'sp', name: 'Sport', ea: false}
+  ];
+  const FACH = Object.fromEntries(FAECHER.map(f => [f.id, f]));
+
+  const runden = x => Math.floor(x + 0.5 + EPS);
+  const mittel = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+
+  /* Text -> ganze Zahl 0..15 oder null */
+  function punkte(text) {
+    const m = String(text ?? '').trim().match(/^-?\d+/);
+    return m ? Math.min(15, Math.max(0, parseInt(m[0], 10))) : null;
+  }
+
+  function neu() {
+    const faecher = {};
+    for (const f of FAECHER)
+      faecher[f.id] = {anteil: 50, sem: [0, 1, 2, 3].map(() => ({s: [], m: [], end: null}))};
+    return {
+      profil: 'pgw', kern: 'auto', annahme: 10, wunsch: 20, faecher,
+      pruef: ['pgw', 'ma', 'en', 'ph'].map(fach => ({fach, p: null, m: null}))
+    };
+  }
+
+  /* Gespeicherte Daten prüfen und auf gültige Werte bringen */
+  function saeubern(roh) {
+    const z = neu();
+    if (!roh || typeof roh !== 'object') return z;
+    const bereich = (x, min, max, std) => Number.isFinite(x) ? Math.min(max, Math.max(min, Math.round(x))) : std;
+    const liste = a => Array.isArray(a) ? a.map(punkte).filter(x => x !== null) : [];
+    if (roh.profil === 'geo') z.profil = 'geo';
+    if (['ma', 'en'].includes(roh.kern)) z.kern = roh.kern;
+    z.annahme = punkte(roh.annahme) ?? 10;
+    z.wunsch = bereich(roh.wunsch, 6, 40, 20);
+    for (const f of FAECHER) {
+      const r = roh.faecher?.[f.id];
+      if (!r) continue;
+      z.faecher[f.id].anteil = bereich(r.anteil / 5, 0, 20, 10) * 5;
+      z.faecher[f.id].sem.forEach((s, i) => {
+        const q = r.sem?.[i] ?? {};
+        s.s = liste(q.s); s.m = liste(q.m); s.end = punkte(q.end);
+      });
+    }
+    if (Array.isArray(roh.pruef) && zulaessig(roh.pruef.map(p => p?.fach), z.profil))
+      z.pruef = roh.pruef.map((p, i) => ({fach: p.fach, p: punkte(p.p), m: i < 3 ? punkte(p.m) : null}));
+    else if (z.profil === 'geo') z.pruef[0].fach = 'geo';
+    return z;
+  }
+
+  /* Prüfungsfächer: 1 bis 3 schriftlich, 4 mündlich */
+  function zulaessig(ids, profil) {
+    if (ids.length !== 4 || new Set(ids).size !== 4) return false;
+    if (ids.some(id => !FACH[id] || FACH[id].seminar)) return false;
+    const schriftlichEa = ids.slice(0, 3).filter(id => FACH[id].ea);
+    return ids.includes(profil)
+      && schriftlichEa.length >= 2
+      && schriftlichEa.some(id => FACH[id].art === 'kern')
+      && ids.filter(id => FACH[id].art === 'kern').length >= 2
+      && (ids.includes('ma') || ids.includes('ph'));
+  }
+
+  /* Fachauswahl ändern; bereits gewähltes Fach tauscht den Platz. null = unzulässig */
+  function pruefungWaehlen(z, i, fach) {
+    const ids = z.pruef.map(p => p.fach);
+    const j = ids.indexOf(fach);
+    if (j >= 0) ids[j] = ids[i];
+    ids[i] = fach;
+    const anderes = z.profil === 'pgw' ? 'geo' : 'pgw';
+    const profil = ids.includes(z.profil) ? z.profil : anderes;
+    if (!zulaessig(ids, profil)) return null;
+    const alt = Object.fromEntries(z.pruef.map(p => [p.fach, p]));
+    const pruef = ids.map((id, k) => {
+      const a = alt[id] ?? {p: null, m: null};
+      return {fach: id, p: a.p, m: k < 3 ? a.m : null};
+    });
+    return {...z, profil, pruef};
+  }
+
+  function profilWaehlen(z, profil) {
+    if (z.pruef.some(p => p.fach === profil)) return {...z, profil};
+    return {...z, profil, pruef: z.pruef.map(p => p.fach === z.profil ? {fach: profil, p: null, m: null} : p)};
+  }
+
+  /* Kernfächer, die doppelt zählen dürfen */
+  const kernWahl = z => z.pruef.slice(0, 3).map(p => p.fach)
+    .filter(id => FACH[id].art === 'kern' && FACH[id].ea).sort((a, b) => a === 'ma' ? -1 : b === 'ma' ? 1 : 0);
+
+  function semester(sem, anteil) {
+    const m = mittel(sem.m), s = mittel(sem.s);
+    const exakt = m === null ? s : s === null ? m : (m * anteil + s * (100 - anteil)) / 100;
+    return {exakt, punkte: sem.end ?? (exakt === null ? null : runden(exakt))};
+  }
+
+  function pruefung(s, m) {
+    const wert = m === null ? s : (2 * s + m) / 3;
+    return {wert, punkte: runden(wert * 5)};
+  }
+
+  /* offen: Wert für alles, was noch offen ist; ohne Angabe wird geschätzt */
+  function werte(z, offen) {
+    const faecher = {};
+    for (const f of FAECHER) {
+      const d = z.faecher[f.id];
+      const sem = d.sem.map(s => semester(s, d.anteil).punkte);
+      const da = mittel(sem.filter(x => x !== null));
+      const schnitt = da ?? z.annahme;
+      faecher[f.id] = {
+        schnitt, geschaetzt: da === null,
+        sem: sem.map(x => x === null ? {p: offen ?? runden(schnitt), geschaetzt: true} : {p: x, geschaetzt: false})
+      };
+    }
+    const pruef = z.pruef.map((p, i) => {
+      const s = p.p ?? offen ?? runden(faecher[p.fach].schnitt);
+      return {fach: p.fach, s, geschaetzt: p.p === null, ...pruefung(s, i < 3 ? p.m : null)};
+    });
+    return {faecher, pruef};
+  }
+
+  function pflicht(z) {
+    const ids = new Set(FAECHER.filter(f => f.pflicht).map(f => f.id));
+    ids.add(z.profil);
+    z.pruef.forEach(p => ids.add(p.fach));
+    return ids;
+  }
+
+  const unterkurseOk = (unter, anzahl) => unter * 5 <= anzahl;
+
+  function block1(z, w, kern) {
+    const muss = pflicht(z);
+    let summe = 0, nenner = 0, unter = 0, anzahl = 0, null0 = false;
+    const frei = [], gezaehlt = new Set();
+    for (const f of FAECHER) w.faecher[f.id].sem.forEach((s, i) => {
+      const key = f.id + i;
+      if (!muss.has(f.id)) { if (s.p > 0) frei.push({key, p: s.p}); return; }
+      const g = f.id === z.profil || f.id === kern ? 2 : 1;
+      summe += g * s.p; nenner += g; anzahl++;
+      if (s.p < 5) unter++;
+      if (s.p <= 0) null0 = true;
+      gezaehlt.add(key);
+    });
+    frei.sort((a, b) => b.p - a.p);
+    let best = null;
+    for (let k = 0; k <= frei.length && anzahl + k <= 40; k++) {
+      if (k > 0) {
+        summe += frei[k - 1].p; nenner++;
+        if (frei[k - 1].p < 5) unter++;
+      }
+      const n = anzahl + k;
+      if (n < 32 && k < frei.length) continue;
+      const v = {k, n, schnitt: summe / nenner, ok: n >= 32 && unterkurseOk(unter, n) && !null0};
+      if (!best || (v.ok && !best.ok) || (v.ok === best.ok && v.schnitt > best.schnitt + EPS)) best = v;
+    }
+    frei.slice(0, best.k).forEach(x => gezaehlt.add(x.key));
+    return {punkte: runden(best.schnitt * 40), schnitt: best.schnitt, ok: best.ok, anzahl: best.n, gezaehlt, kern};
+  }
+
+  /* Note in Zehnteln: 823 -> 10, 300 -> 40; unter 300 null */
+  const noteZehntel = p => p < 300 ? null : p === 300 ? 40 : 10 + Math.ceil((823 - Math.min(p, 895)) / 18);
+  const mindestpunkte = zehntel => zehntel === 40 ? 300 : 823 - (zehntel - 10) * 18;
+
+  function berechnen(z, offen) {
+    const w = werte(z, offen);
+    const wahl = kernWahl(z);
+    const kerne = wahl.includes(z.kern) ? [z.kern] : wahl;
+    const b1 = kerne.map(k => block1(z, w, k)).reduce((a, b) =>
+      (b.ok && !a.ok) || (b.ok === a.ok && b.schnitt > a.schnitt + EPS) ? b : a);
+    const b2 = w.pruef.reduce((a, p) => a + p.punkte, 0);
+    const ab5 = w.pruef.filter(p => p.wert >= 5 - EPS);
+    const gesamt = b1.punkte + b2;
+    const bestanden = gesamt >= 300 && b1.punkte >= 200 && b2 >= 100 && b1.ok
+      && ab5.length >= 2 && ab5.some(p => FACH[p.fach].ea);
+    return {...w, b1, b2, gesamt, schnitt: gesamt / 60, bestanden, note: bestanden ? noteZehntel(gesamt) : null};
+  }
+
+  /* Kleinster Schnitt in allem Offenen; null = nicht erreichbar */
+  function noetig(z, zehntel) {
+    const ziel = mindestpunkte(zehntel);
+    const reicht = h => { const e = berechnen(z, h / 100); return e.bestanden && e.gesamt >= ziel; };
+    if (!reicht(1500)) return null;
+    let lo = 0, hi = 1500;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (reicht(mid)) hi = mid; else lo = mid + 1; }
+    return lo / 100;
+  }
+
+  const offenes = z => z.pruef.some(p => p.p === null)
+    || FAECHER.some(f => z.faecher[f.id].sem.some(s => semester(s, 50).punkte === null));
+
+  const komma = (x, n) => (runden(x * 10 ** n) / 10 ** n).toFixed(n).replace('.', ',');
+
+  return {FAECHER, FACH, runden, punkte, neu, saeubern, zulaessig, pruefungWaehlen, profilWaehlen, kernWahl,
+    semester, pruefung, pflicht, berechnen, noteZehntel, mindestpunkte, noetig, offenes, komma};
+})();
+</script>
+
+<script id="oberflaeche">
+(() => {
+  const L = Logik, $ = id => document.getElementById(id);
+  const lesen = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const schreiben = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const STAND = 'abi-stand', VORLAGEN = 'abi-vorlagen';
+
+  let z = L.saeubern(lesen(STAND));
+  const roh = lesen(VORLAGEN);
+  let vorlagen = (Array.isArray(roh) ? roh : []).filter(v => v && typeof v.name === 'string')
+    .map(v => ({name: v.name, stand: L.saeubern(v.stand)}));
+  let offen = null; /* {fach, i} */
+
+  function el(tag, attr = {}, ...kinder) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attr)) k in e && k !== 'list' ? e[k] = v : e.setAttribute(k, v);
+    e.append(...kinder);
+    return e;
+  }
+
+  function punktfeld(label, wert, setzen) {
+    const e = el('input', {type: 'text', inputMode: 'numeric', autocomplete: 'off', className: 'p', 'aria-label': label, value: wert ?? ''});
+    e.addEventListener('input', () => {
+      const p = L.punkte(e.value);
+      if (p !== null && e.value !== String(p) && !/^0\d$/.test(e.value)) e.value = p;
+      setzen(p); aktualisieren();
+    });
+    e.addEventListener('blur', () => { e.value = L.punkte(e.value) ?? ''; });
+    return e;
+  }
+
+  /* Beliebig viele Noten: am Ende steht immer ein leeres Feld */
+  function notenliste(titel, sem, art) {
+    const box = el('div', {className: 'noten'});
+    const uebernehmen = () => { sem[art] = [...box.children].map(e => L.punkte(e.value)).filter(x => x !== null); };
+    const feld = wert => {
+      const e = punktfeld(titel, wert, () => {
+        uebernehmen();
+        if (box.lastChild.value !== '') feld(null);
+      });
+      e.addEventListener('blur', () => { if (e.value === '' && e !== box.lastChild) e.remove(); });
+      box.append(e);
+    };
+    sem[art].forEach(feld); feld(null);
+    return el('div', {}, titel, box);
+  }
+
+  /* ---- Fächer: einmal aufbauen, danach nur Texte ändern ---- */
+  const ui = {};
+  for (const f of L.FAECHER) {
+    const u = ui[f.id] = {art: el('span', {className: 'klein'}), schnitt: el('span')};
+    u.sems = [0, 1, 2, 3].map(i => {
+      const wert = el('b');
+      const b = el('button', {type: 'button', className: 'sem'}, el('small', {}, 'S' + (i + 1)), wert);
+      b.setAttribute('aria-expanded', 'false');
+      b.onclick = () => oeffnen(offen && offen.fach === f.id && offen.i === i ? null : {fach: f.id, i});
+      return {b, wert};
+    });
+    u.panel = el('div', {className: 'panel', hidden: true});
+    $('faecher').append(el('div', {className: 'fach', id: 'fach-' + f.id},
+      el('div', {className: 'zeile'}, el('div', {}, el('h3', {}, f.name), u.art), u.schnitt),
+      el('div', {className: 'sems'}, ...u.sems.map(s => s.b)), u.panel));
+  }
+
+  function oeffnen(neu) {
+    if (offen) { ui[offen.fach].panel.hidden = true; ui[offen.fach].panel.replaceChildren(); }
+    offen = neu;
+    if (offen) {
+      const u = ui[offen.fach], d = z.faecher[offen.fach], sem = d.sem[offen.i];
+      const regler = el('input', {type: 'range', min: 0, max: 100, step: 5, 'aria-label': 'Mündlicher Anteil'});
+      regler.value = d.anteil;
+      regler.addEventListener('input', () => { d.anteil = +regler.value; aktualisieren(); });
+      u.anteil = el('div'); u.ergebnis = el('div');
+      u.panel.replaceChildren(
+        el('h3', {}, 'S' + (offen.i + 1)),
+        notenliste('Schriftliche Noten', sem, 's'), notenliste('Mündliche Noten', sem, 'm'),
+        el('div', {}, u.anteil, regler), u.ergebnis,
+        el('div', {className: 'zeile'}, 'Endnote', punktfeld('Endnote', sem.end, p => { sem.end = p; })));
+      u.panel.hidden = false;
+    }
+    aktualisieren();
+  }
+
+  /* ---- Prüfungen ---- */
+  const pui = [0, 1, 2, 3].map(i => {
+    const wahl = el('select', {'aria-label': 'Fach der ' + (i + 1) + '. Prüfung'},
+      ...L.FAECHER.filter(f => !f.seminar).map(f => el('option', {value: f.id}, f.name)));
+    wahl.onchange = () => {
+      const n = L.pruefungWaehlen(z, i, wahl.value);
+      if (n) z = n;
+      fuellen(); aktualisieren();
+    };
+    const p = punktfeld((i + 1) + '. Prüfung, Punkte', null, x => { z.pruef[i].p = x; });
+    const m = i < 3 ? punktfeld((i + 1) + '. Prüfung, mündliche Zusatznote', null, x => { z.pruef[i].m = x; }) : el('span');
+    const aus = el('output');
+    $('pruefungen').append(el('div', {className: 'pruef'}, wahl, p, m, aus));
+    return {wahl, p, m, aus};
+  });
+  const kopfzeile = (...t) => el('div', {className: 'pruef klein'}, ...t.map(x => el('span', {}, x)));
+  $('pruefungen').prepend(kopfzeile('Schriftlich', 'Punkte', 'Mündl.', ''));
+  $('pruefungen').lastChild.before(kopfzeile('Mündlich', 'Punkte', '', ''));
+
+  /* Eingabefelder aus dem Stand füllen (nur nach Auswahl oder Laden) */
+  function fuellen() {
+    pui.forEach((u, i) => {
+      u.wahl.value = z.pruef[i].fach;
+      for (const o of u.wahl.options) o.disabled = o.value !== z.pruef[i].fach && !L.pruefungWaehlen(z, i, o.value);
+      u.p.value = z.pruef[i].p ?? '';
+      if (i < 3) u.m.value = z.pruef[i].m ?? '';
+    });
+    $('profil').value = z.profil;
+    const kerne = L.kernWahl(z);
+    $('kern').replaceChildren(el('option', {value: 'auto'}, 'Automatisch'),
+      ...kerne.map(id => el('option', {value: id}, L.FACH[id].name)));
+    $('kern').value = kerne.includes(z.kern) ? z.kern : 'auto';
+    $('annahme').value = z.annahme;
+    $('wunsch').value = z.wunsch;
+  }
+
+  $('profil').onchange = e => { z = L.profilWaehlen(z, e.target.value); fuellen(); aktualisieren(); };
+  $('kern').onchange = e => { z.kern = e.target.value; aktualisieren(); };
+  $('wunsch').oninput = e => { z.wunsch = +e.target.value; aktualisieren(); };
+  $('annahme').oninput = e => {
+    const p = L.punkte(e.target.value);
+    if (p !== null && !/^0\d$/.test(e.target.value)) e.target.value = p;
+    z.annahme = p ?? 10; aktualisieren();
+  };
+  $('annahme').onblur = e => { e.target.value = z.annahme; };
+
+  const noteText = e => e.note === null ? 'Nicht bestanden' : L.komma(e.note / 10, 1);
+
+  function aktualisieren() {
+    schreiben(STAND, z);
+    const e = L.berechnen(z), muss = L.pflicht(z);
+    $('note').textContent = noteText(e);
+    $('note').className = e.note === null ? 'lang' : '';
+    $('gesamt').textContent = e.gesamt;
+    $('schnitt').textContent = L.komma(e.schnitt, 2);
+
+    $('wunschwert').textContent = L.komma(z.wunsch / 10, 1);
+    $('wunsch').setAttribute('aria-valuetext', L.komma(z.wunsch / 10, 1));
+    const n = L.noetig(z, z.wunsch);
+    $('wunschzeile').textContent = n === null ? 'nicht erreichbar'
+      : L.offenes(z) ? 'Nötiger Punkteschnitt: ' + L.komma(n, 2) : 'erreicht';
+
+    for (const f of L.FAECHER) {
+      const u = ui[f.id], w = e.faecher[f.id];
+      u.art.textContent = [
+        f.art === 'profil' ? 'Profil' : f.art === 'kern' ? 'Kernfach' : null,
+        f.seminar ? 'benotet' : f.ea ? 'eA' : 'gA',
+        muss.has(f.id) ? 'Pflicht' : 'freiwillig',
+        f.id === z.profil || f.id === e.b1.kern ? 'doppelt' : null
+      ].filter(Boolean).join(', ');
+      u.schnitt.textContent = 'Ø ' + L.komma(w.schnitt, 2);
+      u.schnitt.className = w.geschaetzt ? 'geschaetzt' : '';
+      u.sems.forEach((s, i) => {
+        const zaehlt = e.b1.gezaehlt.has(f.id + i), g = w.sem[i].geschaetzt;
+        s.wert.textContent = w.sem[i].p;
+        s.wert.className = g ? 'geschaetzt' : '';
+        s.b.className = zaehlt ? 'sem' : 'sem aus';
+        s.b.setAttribute('aria-expanded', String(!!offen && offen.fach === f.id && offen.i === i));
+        s.b.setAttribute('aria-label', `${f.name} S${i + 1}: ${w.sem[i].p} Punkte${g ? ', geschätzt' : ''}${zaehlt ? '' : ', nicht gezählt'}`);
+      });
+    }
+    if (offen) {
+      const u = ui[offen.fach], d = z.faecher[offen.fach], s = L.semester(d.sem[offen.i], d.anteil);
+      u.anteil.textContent = `Mündlich ${d.anteil} % · Schriftlich ${100 - d.anteil} %`;
+      u.ergebnis.textContent = `Schnitt ${s.exakt === null ? '–' : L.komma(s.exakt, 2)} · Punkte ${s.punkte ?? '–'}`;
+    }
+    pui.forEach((u, i) => {
+      u.aus.textContent = e.pruef[i].punkte;
+      u.aus.className = e.pruef[i].geschaetzt ? 'geschaetzt' : '';
+    });
+  }
+
+  /* ---- Vorlagen ---- */
+  function fragen(ziel, text, ja, zurueck) {
+    const nein = el('button', {type: 'button'}, 'Nein');
+    const jaKnopf = el('button', {type: 'button'}, 'Ja');
+    jaKnopf.onclick = ja; nein.onclick = zurueck;
+    ziel.replaceChildren(el('span', {}, text), jaKnopf, nein);
+    nein.focus();
+  }
+  const kopie = x => JSON.parse(JSON.stringify(x));
+
+  function vorlagenZeigen() {
+    $('vorlagen').replaceChildren(...vorlagen.map((v, i) => {
+      const e = L.berechnen(v.stand), k = el('div', {className: 'knoepfe'});
+      const normal = () => {
+        const laden = el('button', {type: 'button'}, 'Laden'), weg = el('button', {type: 'button'}, 'Löschen');
+        laden.onclick = () => fragen(k, 'Laden?', () => {
+          z = L.saeubern(kopie(v.stand)); oeffnen(null); fuellen(); aktualisieren(); normal();
+        }, normal);
+        weg.onclick = () => fragen(k, 'Löschen?', () => {
+          vorlagen.splice(i, 1); schreiben(VORLAGEN, vorlagen); vorlagenZeigen();
+        }, normal);
+        k.replaceChildren(laden, weg);
+      };
+      normal();
+      return el('div', {className: 'vorlage'}, el('div', {className: 'name'}, v.name),
+        el('div', {}, `${e.note === null ? '' : 'Note '}${noteText(e)} · Ø ${L.komma(e.schnitt, 2)}`), k);
+    }));
+  }
+
+  $('vform').onsubmit = ev => {
+    ev.preventDefault();
+    const name = $('vname').value.trim();
+    if (!name) { $('vname').focus(); return; }
+    const i = vorlagen.findIndex(v => v.name === name);
+    const frage = $('vfrage');
+    const leer = () => { frage.className = ''; frage.replaceChildren(); };
+    const sichern = () => {
+      const v = {name, stand: kopie(z)};
+      if (i >= 0) vorlagen[i] = v; else vorlagen.push(v);
+      schreiben(VORLAGEN, vorlagen); $('vname').value = ''; leer(); vorlagenZeigen();
+    };
+    if (i < 0) return sichern();
+    frage.className = 'knoepfe';
+    fragen(frage, 'Überschreiben?', sichern, leer);
+  };
+
+  fuellen(); aktualisieren(); vorlagenZeigen();
+})();
+</script>
+</body>
+</html>
